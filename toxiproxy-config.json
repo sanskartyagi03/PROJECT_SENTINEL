@@ -1,0 +1,8 @@
+[
+  {
+    "name": "primary-api",
+    "listen": "0.0.0.0:8083",
+    "upstream": "primary-api:8081",
+    "enabled": true
+  }
+]

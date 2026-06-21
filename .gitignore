@@ -1,0 +1,11 @@
+# Environment files
+.env
+
+# Dependency folders
+node_modules/
+dist/
+
+# Build outputs
+backend/bin/
+primary-api/bin/
+secondary-api/bin/

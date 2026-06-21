@@ -1,0 +1,102 @@
+services:
+  sentinel-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sentinel-backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      PORT: 8080
+      PRIMARY_API_URL: ${PRIMARY_API_URL:-http://toxiproxy:8083}
+      SECONDARY_API_URL: ${SECONDARY_API_URL:-http://secondary-api:8082}
+      FAILURE_THRESHOLD: ${FAILURE_THRESHOLD:-5}
+      RECOVERY_TIMEOUT: ${RECOVERY_TIMEOUT:-10s}
+      REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-200ms}
+    depends_on:
+      primary-api:
+        condition: service_healthy
+      secondary-api:
+        condition: service_healthy
+      toxiproxy:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080}
+    container_name: sentinel-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      sentinel-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  primary-api:
+    build:
+      context: ./primary-api
+      dockerfile: Dockerfile
+    container_name: sentinel-primary-api
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      PORT: 8081
+      API_NAME: primary
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  secondary-api:
+    build:
+      context: ./secondary-api
+      dockerfile: Dockerfile
+    container_name: sentinel-secondary-api
+    restart: unless-stopped
+    ports:
+      - "8082:8082"
+    environment:
+      PORT: 8082
+      API_NAME: secondary
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    container_name: sentinel-toxiproxy
+    restart: unless-stopped
+    ports:
+      - "8474:8474"
+      - "8083:8083"
+    environment:
+      LOG_LEVEL: info
+    volumes:
+      - ./toxiproxy-config.json:/config/toxiproxy.json
+    command: -config /config/toxiproxy.json -host 0.0.0.0
+    healthcheck:
+      test: ["CMD", "/toxiproxy-cli", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
